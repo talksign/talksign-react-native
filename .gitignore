@@ -1,0 +1,11 @@
+node_modules/
+lib/
+coverage/
+*.log
+*.tgz
+.env
+.env.*
+.DS_Store
+.expo/
+example/node_modules/
+example/tsconfig.local.json

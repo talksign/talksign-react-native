@@ -1,0 +1,68 @@
+{
+  "name": "@talksign/react-native",
+  "version": "0.1.0",
+  "description": "Talksign for React Native and Expo: play live Echo 2.0 sign-language streams on iOS and Android.",
+  "license": "Apache-2.0",
+  "author": "Talksign",
+  "homepage": "https://talksign.co",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/talksign/talksign-react-native.git"
+  },
+  "keywords": [
+    "talksign",
+    "react-native",
+    "expo",
+    "sign language",
+    "asl",
+    "bsl",
+    "accessibility",
+    "avatar"
+  ],
+  "main": "./lib/index.js",
+  "types": "./lib/index.d.ts",
+  "react-native": "./src/index.ts",
+  "source": "./src/index.ts",
+  "files": [
+    "lib",
+    "src",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "jest",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "peerDependencies": {
+    "expo-video": ">=2.0.0",
+    "react": ">=18",
+    "react-native": ">=0.74",
+    "talksign": ">=0.1.0"
+  },
+  "peerDependenciesMeta": {
+    "talksign": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@babel/core": "^7.29.16",
+    "@react-native/babel-preset": "^0.88.1",
+    "@react-native/jest-preset": "^0.88.1",
+    "@testing-library/react-native": "^14.1.0",
+    "@types/jest": "^29.5.14",
+    "@types/react": "^19.3.3",
+    "babel-jest": "^29.7.0",
+    "expo": "^58.1.0",
+    "expo-video": "^58.0.14",
+    "jest": "^29.7.0",
+    "react": "^19.3.1",
+    "react-native": "^0.88.1",
+    "test-renderer": "^1.3.1",
+    "typescript": "^5.9.3"
+  },
+  "module": "./lib/index.js"
+}

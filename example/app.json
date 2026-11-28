@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "Talksign Echo",
+    "slug": "talksign-echo-example",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "plugins": ["expo-video"]
+  }
+}

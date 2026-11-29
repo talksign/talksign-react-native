@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { act, render, screen } from '@testing-library/react-native';
+import { Animated } from 'react-native';
 import { EchoPlayer } from '../src';
 import { FakeStream, IDLE, clip } from './fakes';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -11,7 +12,10 @@ beforeEach(() => {
   jest.useFakeTimers();
   FakeVideoPlayer.all = [];
 });
-afterEach(() => jest.useRealTimers());
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
 
 const players = () => FakeVideoPlayer.all.slice(0, 2);
 const playing = () => players().find((p) => p.playing);
@@ -113,5 +117,46 @@ describe('<EchoPlayer />', () => {
     expect(s.listenerCount()).toBe(4);
     await r.unmount();
     expect(s.listenerCount()).toBe(0);
+  });
+});
+
+describe('<EchoPlayer /> first paint', () => {
+  // Animated (native driver) does not run in Jest: check the fade targets the player asks for.
+  const targets = () => {
+    const spy = jest.spyOn(Animated, 'timing');
+    return () => spy.mock.calls.map((c) => (c[1] as { toValue: number }).toValue);
+  };
+
+  it('loads a known idle clip on mount, before any stream event', async () => {
+    await render(<EchoPlayer stream={new FakeStream()} idle={IDLE.url} />);
+    expect(playing()?.src).toBe(IDLE.url);
+  });
+
+  it('shows the poster at once and keeps the videos hidden until the first frame renders', async () => {
+    const calls = targets();
+    await render(<EchoPlayer stream={new FakeStream()} idle={IDLE} poster="https://cdn.test/arthur.jpg" />);
+    expect(screen.getByTestId('talksign-echo-player-poster').props.source).toEqual({
+      uri: 'https://cdn.test/arthur.jpg',
+    });
+    await act(async () => jest.advanceTimersByTime(300));
+    expect(calls().every((v) => v === 0)).toBe(true);
+    const front = players().find((p) => p.playing) as unknown as { firstFrame: () => void };
+    await act(async () => front.firstFrame());
+    expect(calls().slice(-2)).toContain(1);
+  });
+
+  it('without a poster the idle loop fades in as soon as it plays', async () => {
+    const calls = targets();
+    await render(<EchoPlayer stream={new FakeStream()} idle={IDLE} />);
+    expect(calls()).toContain(1);
+  });
+
+  it('falls back to readyToPlay when expo-video has no onFirstFrameRender', async () => {
+    const calls = targets();
+    await render(<EchoPlayer stream={new FakeStream()} idle={IDLE} poster="https://cdn.test/arthur.jpg" />);
+    await act(async () => players().find((p) => p.playing)!.fire('statusChange', { status: 'readyToPlay' }));
+    expect(calls()).not.toContain(1);
+    await act(async () => jest.advanceTimersByTime(1000));
+    expect(calls().slice(-2)).toContain(1);
   });
 });

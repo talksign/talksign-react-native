@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1 (unreleased)
+
+- `<EchoPlayer poster>`: a still of the avatar shown from the first render; the videos are revealed on their
+  first rendered frame (`onFirstFrameRender`, or shortly after `readyToPlay` on older expo-video), so no black
+  or empty view while the idle clip downloads.
+- `<EchoPlayer idle>`: an already-known idle clip starts loading on mount, before the stream's first event.
+
 ## 0.1.0 (2026-11-29)
 
 - First release.

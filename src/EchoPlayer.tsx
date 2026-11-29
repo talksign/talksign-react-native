@@ -1,9 +1,18 @@
 import * as React from 'react';
-import { Animated, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  Animated,
+  Image,
+  StyleSheet,
+  Text,
+  View,
+  type ImageSourcePropType,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import { useVideoPlayer, VideoView, type VideoPlayer, type VideoContentFit } from 'expo-video';
 import { PlaybackController, type CaptionMode, type PlayerView, type SlotIndex, type VideoDriver } from './controller';
 import type { Segment } from './segments';
-import type { EchoStreamLike } from './types';
+import type { EchoStreamLike, IdleClipLike } from './types';
 
 export interface EchoPlayerProps {
   /** The live stream to play (from `useEchoStream()` or `client.echo.stream()`). */
@@ -17,6 +26,13 @@ export interface EchoPlayerProps {
   /** Background behind the videos (default transparent). */
   background?: string;
   style?: StyleProp<ViewStyle>;
+  /**
+   * Still of the avatar shown at once, until the first video frame renders (a URL or an `Image` source).
+   * Without it the view shows `background` until the idle loop's first frame.
+   */
+  poster?: ImageSourcePropType | string;
+  /** The avatar's idle loop, if already known (e.g. from `avatars.get`): starts loading on mount. */
+  idle?: IdleClipLike | string;
   /** Playback problems (a clip failed to load); playback skips ahead. */
   onError?: (err: unknown) => void;
   /** Called with `'idle'` / `'signing'` when the state changes. */
@@ -26,6 +42,8 @@ export interface EchoPlayerProps {
 
 /** How often the native players report their position, in seconds (ranged segments stop on time). */
 const TIME_INTERVAL_S = 0.05;
+/** Older expo-video has no `onFirstFrameRender`: reveal this long after `readyToPlay` instead. */
+const REVEAL_FALLBACK_MS = 400;
 
 function loadInto(p: VideoPlayer, seg: Segment) {
   p.pause();
@@ -48,6 +66,8 @@ export function EchoPlayer({
   contentFit = 'contain',
   background = 'transparent',
   style,
+  poster,
+  idle,
   onError,
   onStateChange,
   testID = 'talksign-echo-player',
@@ -75,34 +95,47 @@ export function EchoPlayer({
   );
 
   const controller = React.useMemo(
-    () => new PlaybackController(driver, { crossfadeMs, captions, onError: (e) => onErrorRef.current?.(e) }),
+    () =>
+      new PlaybackController(driver, {
+        crossfadeMs,
+        captions,
+        onError: (e) => onErrorRef.current?.(e),
+      }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [crossfadeMs, captions],
   );
   React.useEffect(() => controller.setDriver(driver), [controller, driver]);
+  const idleUrl = typeof idle === 'string' ? idle : idle?.url;
+  React.useEffect(() => {
+    if (idleUrl) controller.setIdle({ url: idleUrl });
+  }, [controller, idleUrl]);
   React.useEffect(() => () => controller.destroy(), [controller]);
 
   const [view, setView] = React.useState<PlayerView>(controller.view);
   const fades = React.useRef([new Animated.Value(0), new Animated.Value(0)]).current;
   const lastState = React.useRef<'idle' | 'signing'>('idle');
+  // With a poster, the videos stay hidden until one has painted a frame (native views can be black before).
+  const [revealed, setRevealed] = React.useState(!poster);
+  const reveal = React.useCallback(() => setRevealed(true), []);
 
-  React.useEffect(
-    () =>
-      controller.subscribe((v) => {
-        setView(v);
-        v.opacity.forEach((o, i) => {
-          Animated.timing(fades[i]!, { toValue: o, duration: controller.crossfadeMs, useNativeDriver: true }).start();
-        });
-        if (v.state !== lastState.current) {
-          lastState.current = v.state;
-          onStateRef.current?.(v.state);
-        }
-      }),
-    [controller, fades],
-  );
+  React.useEffect(() => controller.subscribe(setView), [controller]);
+  React.useEffect(() => {
+    view.opacity.forEach((o, i) => {
+      Animated.timing(fades[i]!, {
+        toValue: revealed ? o : 0,
+        duration: controller.crossfadeMs,
+        useNativeDriver: true,
+      }).start();
+    });
+    if (view.state !== lastState.current) {
+      lastState.current = view.state;
+      onStateRef.current?.(view.state);
+    }
+  }, [view, revealed, controller, fades]);
 
   // Native events -> controller.
   React.useEffect(() => {
+    let fallback: ReturnType<typeof setTimeout> | undefined;
     const subs = players.flatMap((p, i) => {
       const slot = i as SlotIndex;
       return [
@@ -110,11 +143,15 @@ export function EchoPlayer({
         p.addListener('timeUpdate', (e: { currentTime: number }) => controller.onTime(slot, e.currentTime)),
         p.addListener('statusChange', (e: { status: string; error?: { message: string } }) => {
           if (e.status === 'error') controller.onFail(slot, new Error(e.error?.message ?? 'video error'));
+          if (e.status === 'readyToPlay') fallback = fallback ?? setTimeout(reveal, REVEAL_FALLBACK_MS);
         }),
       ];
     });
-    return () => subs.forEach((s) => s.remove());
-  }, [players, controller]);
+    return () => {
+      subs.forEach((s) => s.remove());
+      if (fallback) clearTimeout(fallback);
+    };
+  }, [players, controller, reveal]);
 
   React.useEffect(() => {
     if (!stream) return;
@@ -123,6 +160,14 @@ export function EchoPlayer({
 
   return (
     <View style={[styles.root, { backgroundColor: background }, style]} testID={testID}>
+      {poster ? (
+        <Image
+          source={typeof poster === 'string' ? { uri: poster } : poster}
+          style={StyleSheet.absoluteFill}
+          resizeMode={contentFit === 'fill' ? 'stretch' : contentFit}
+          testID={`${testID}-poster`}
+        />
+      ) : null}
       {players.map((p, i) => (
         <Animated.View
           key={i}
@@ -130,7 +175,13 @@ export function EchoPlayer({
           style={[StyleSheet.absoluteFill, { opacity: fades[i], zIndex: view.front === i ? 2 : 1 }]}
           testID={`${testID}-slot-${i}`}
         >
-          <VideoView player={p} style={StyleSheet.absoluteFill} contentFit={contentFit} nativeControls={false} />
+          <VideoView
+            player={p}
+            style={StyleSheet.absoluteFill}
+            contentFit={contentFit}
+            nativeControls={false}
+            onFirstFrameRender={reveal}
+          />
         </Animated.View>
       ))}
       {captions && view.caption ? (
@@ -143,10 +194,24 @@ export function EchoPlayer({
 }
 
 const styles = StyleSheet.create({
-  root: { position: 'relative', overflow: 'hidden', width: '100%', aspectRatio: 9 / 16 },
+  root: {
+    position: 'relative',
+    overflow: 'hidden',
+    width: '100%',
+    aspectRatio: 9 / 16,
+  },
   caption: {
-    position: 'absolute', left: 0, right: 0, bottom: '6%', zIndex: 3, textAlign: 'center', color: '#fff',
-    fontSize: 18, fontWeight: '600', textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 3,
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: '6%',
+    zIndex: 3,
+    textAlign: 'center',
+    color: '#fff',
+    fontSize: 18,
+    fontWeight: '600',
+    textShadowColor: 'rgba(0,0,0,0.8)',
+    textShadowRadius: 3,
     textShadowOffset: { width: 0, height: 1 },
   },
 });

@@ -50,6 +50,8 @@ export function useVideoPlayer(_source: unknown, setup?: (p: FakeVideoPlayer) =>
   return ref.current;
 }
 
-export function VideoView(props: { player: FakeVideoPlayer; style?: unknown }) {
+export function VideoView(props: { player: FakeVideoPlayer; style?: unknown; onFirstFrameRender?: () => void }) {
+  // Tests call firstFrame() on the player to simulate the native "first frame rendered" callback.
+  (props.player as FakeVideoPlayer & { firstFrame?: () => void }).firstFrame = props.onFirstFrameRender;
   return <View testID="fake-video-view" style={props.style as never} />;
 }

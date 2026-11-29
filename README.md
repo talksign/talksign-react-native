@@ -101,6 +101,8 @@ the turn. `echo.interrupt()` (e.g. the user starts talking) drops everything que
 | `contentFit` | `'contain'` | `'contain'`, `'cover'` or `'fill'`. |
 | `background` | `'transparent'` | Colour behind the video. |
 | `style` | 9:16, full width | Container style. |
+| `poster` | | Still of the avatar (URL or `Image` source) shown at once; the videos stay hidden until their first frame renders. |
+| `idle` | | The avatar's idle clip URL, if known (e.g. from `avatars.get`): starts loading on mount instead of after the stream's first event. |
 | `onStateChange` | | `'idle'` / `'signing'`. |
 | `onError` | | A clip failed to load; playback skips to the next one. |
 

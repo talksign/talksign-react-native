@@ -13,4 +13,4 @@ export { tokenFetch, assertNotSecretKey, type MintedToken, type TokenFetchOption
 export type {
   ClipLike, IdleClipLike, EchoEventLike, EchoStreamLike, EchoClientLike, EchoStreamOptionsLike,
 } from './types';
-export const VERSION = '0.1.0';
+export const VERSION = '0.1.1';
